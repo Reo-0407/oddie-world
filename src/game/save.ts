@@ -1,5 +1,7 @@
 import { cleanDex, dexFromOwned, emptyDex, markCaught, type Dex } from './dex.ts';
-import { MAX_TEAM, type OwnedOddie } from './owned.ts';
+import { MAX_BOX, MAX_TEAM, type OwnedOddie } from './owned.ts';
+import { MAX_LEVEL } from './growth.ts';
+import { SPECIES } from '../data/index.ts';
 import { parseQuests, type QuestState } from './quests.ts';
 import type { Combo } from './fun.ts';
 import { parseDaily, type DailyState } from './daily.ts';
@@ -134,9 +136,11 @@ function parseDays(value: unknown): Record<string, string> | undefined {
 function parseOddie(value: unknown): OwnedOddie | null {
   if (typeof value !== 'object' || value === null) return null;
   const { speciesId, level, exp, shiny } = value as Record<string, unknown>;
-  if (!isCount(speciesId) || speciesId < 1 || speciesId > 999) return null;
+  // 없는 종(다른 판의 저장·고친 저장)은 버린다: 화면 곳곳에서 speciesById가 던진다
+  if (!isCount(speciesId) || speciesId < 1 || speciesId > SPECIES.length) return null;
   if (!isCount(level) || level < 1 || level > 100) return null;
-  const oddie: OwnedOddie = { speciesId, level, exp: isCount(exp) ? exp : 0 };
+  // 레벨은 최대 50(옛·고친 저장의 51~100은 50으로)
+  const oddie: OwnedOddie = { speciesId, level: Math.min(level, MAX_LEVEL), exp: isCount(exp) && level < MAX_LEVEL ? exp : 0 };
   if (shiny === true) oddie.shiny = true;
   return oddie;
 }
@@ -158,7 +162,7 @@ export function parseSave(raw: string | null): SaveData | null {
 
     if (data.version === undefined || data.version === 1) {
       const starter = data.starterId;
-      if (isCount(starter) && starter > 0) base.team = [{ speciesId: starter, level: START_LEVEL, exp: 0 }];
+      if (isCount(starter) && starter > 0 && starter <= SPECIES.length) base.team = [{ speciesId: starter, level: START_LEVEL, exp: 0 }];
       base.coins = 0;
       base.dex = dexFromOwned(base.team);
       return base;
@@ -168,7 +172,7 @@ export function parseSave(raw: string | null): SaveData | null {
 
     const ropes = (data.ropes ?? {}) as Record<string, unknown>;
     base.team = parseOddies(data.team, MAX_TEAM);
-    base.box = parseOddies(data.box, 1000);
+    base.box = parseOddies(data.box, MAX_BOX);
     base.ropes = {
       basic: isCount(ropes.basic) ? ropes.basic : START_ROPES.basic,
       sturdy: isCount(ropes.sturdy) ? ropes.sturdy : 0,

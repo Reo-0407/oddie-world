@@ -1,7 +1,7 @@
 import { speciesById } from '../data/index.ts';
 import { dexMilestoneReward, markCaught, markShiny } from '../game/dex.ts';
 import { comboBonus, nextCombo } from '../game/fun.ts';
-import { addCandy, catchCandy, RARE_CANDY_NAME } from '../game/candy.ts';
+import { addCandy, catchCandy, RARE_CANDY_NAME, TRANSFER_CANDY } from '../game/candy.ts';
 import { RAID_COINS, REMATCH_RARE_CANDY, isoWeek } from '../game/postgame.ts';
 import { highestLevel } from '../game/owned.ts';
 import { advanceQuests, questText, rewardText, type QuestCtx, type QuestEvent } from '../game/quests.ts';
@@ -63,7 +63,9 @@ export function settleCatch(save: SaveData, foe: Foe, ropes: Ropes): Settled & {
   };
   const name = speciesById(foe.speciesId).name;
   const lines = [`${foe.shiny ? '✨ 반짝이 ' : ''}${josa(name, '을/를')} 잡았다!${isNew ? ' 도감에 새로 등록!' : ''}${r.caught?.toBox ? ' 팀이 꽉 차서 박스로 보냈다.' : ''}`];
-  const candy = catchCandy(combo.count);
+  // 박스까지 꽉 찼다: 잃지 않게 박사에게 보낸다(보내기와 같은 사탕)
+  const candy = catchCandy(combo.count) + (r.caught?.full ? TRANSFER_CANDY : 0);
+  if (r.caught?.full) lines.push('박스가 꽉 차서 박사님께 보냈다.');
   Object.assign(next, { candy: addCandy(next, foe.speciesId, candy).candy });
   lines.push(`${name} 사탕 +${candy}`);
   const bonus = comboBonus(combo.count);

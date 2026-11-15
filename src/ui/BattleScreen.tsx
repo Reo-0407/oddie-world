@@ -186,7 +186,7 @@ export function BattleScreen({ kind, region, team, foes, trainerName, ai, shiny 
 
   return (
     <div
-      className={`rt${state.telegraph ? ' warn' : ''}`}
+      className={`rt${raid ? ' raid' : ''}${state.telegraph ? ' warn' : ''}`}
       style={{ background: `linear-gradient(${sky.sky} 0%, ${sky.sky} 45%, ${sky.ground} 62%, ${sky.ground} 100%)` }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);

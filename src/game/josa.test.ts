@@ -17,6 +17,20 @@ describe('josa', () => {
     expect(josa('Bramblet', '을/를')).toBe('Bramblet을');
     expect(josa('Cherubrute', '이/가')).toBe('Cherubrute가');
     expect(josa('[REDACTED]', '이/가')).toBe('[REDACTED]가');
+    expect(josa('CORRUPTED ONE', '이/가')).toBe('CORRUPTED ONE이');
+    expect(josa('LOST FILE', '으로/로')).toBe('LOST FILE로');
+    expect(josa('LOST FILE', '을/를')).toBe('LOST FILE을');
+  });
+  it('모든 종 이름이 표로 맞다(묵음 e 등 예외 포함)', async () => {
+    const species = (await import('../data/species.json')).default as { name: string }[];
+    const withFinal = new Set(['Bramblet', 'Sunhorn', 'Sunback', 'Dunecrown', 'Mirajinn', 'Saharion', 'Frosthorn', 'Cryowl', 'Whiteveil',
+      'Moltenhorn', 'Calderon', 'Obsidian Wyrm', 'Vulkarion', 'Sporeback', 'Glowcap', 'Moonshroom', 'Spore Crown', 'Ancient Mycelium',
+      'Parasite King', 'Spore Leviathan', 'Gumblop', 'Candycoil', 'Candicorn', 'Choco Crown', 'Cottonkin', 'THE SUGARSTORM', 'Candyrealm',
+      'Nullhorn', 'Duplic8', 'CORRUPTED ONE', 'NULL', 'LOST FILE', 'Bubblit', 'Glowfin', 'Anglerfang', 'Tidegrip', 'Trenchtitan', 'Leviacoil',
+      'Abyssion', 'THE DEEP', 'Twinklet', 'Moonbun', 'Starwing', 'Haloop', 'Cometail', 'Seraphowl', 'Lunaroc', 'Zenithorn', 'Voidangel',
+      'Celestion', 'Rainbowl']);
+    const wrong = species.filter((s) => josa(s.name, '이/가').endsWith('이') !== withFinal.has(s.name)).map((s) => s.name);
+    expect(wrong).toEqual([]);
   });
   it('숫자와 (으)로', () => {
     expect(josa('15', '으로/로')).toBe('15로');

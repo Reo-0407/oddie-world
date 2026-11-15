@@ -15,6 +15,7 @@ import { questsAfter } from '../battle/outcome.ts';
 import { ROD_FLAG } from '../overworld/fishing.ts';
 import { sfx } from '../audio/audio.ts';
 import { josa } from '../game/josa.ts';
+import { dailyDue, localDay } from '../game/daily.ts';
 
 export const BADGE_COLORS = { meadow: '#3a9a4a', desert: '#e0892f', snow: '#4ab0d8', volcano: '#c8402a' } as const;
 
@@ -42,8 +43,10 @@ const ITEMS: { id: Exclude<Panel, 'main'> | 'online'; label: string; icon: strin
 ];
 
 /** 포켓몬 고처럼 둥근 버튼으로 된 메뉴 */
-export function GameMenu({ data, actions, onData, onClose, start }: {
+export function GameMenu({ data, actions, onData, onClose, start, onDaily }: {
   data: SaveData; actions: MenuActions; onData(next: SaveData): void; onClose(): void;
+  /** 오늘 매일 보상을 아직 안 받았을 때 달력을 다시 연다(Esc로 닫은 뒤에도 받을 수 있게) */
+  onDaily?(): void;
   /** 처음 열 창(퀘스트 게시판에서 열 때) */
   start?: 'quest' | 'dex';
 }) {
@@ -72,6 +75,9 @@ export function GameMenu({ data, actions, onData, onClose, start }: {
           {data.flags.includes(ROD_FLAG) && <li><span>낚싯대</span><b>✓</b></li>}
           {data.daily && <li><span>매일 보상 연속</span><b>{data.daily.streak}일</b></li>}
         </ul>
+        {onDaily && data.team.length > 0 && dailyDue(data.daily, localDay()) !== null && (
+          <button type="button" className="wide daily-claim" onClick={onDaily}>오늘의 매일 보상 받기</button>
+        )}
         <p className="gm-where"><b>로프 얻는 곳</b> 상점(각 마을) · 숨은 반짝이 · 도감 5종 보상 · 퀘스트 보상 · 오디 센터(로프가 하나도 없을 때 3개 무료)</p>
         {back}
       </>

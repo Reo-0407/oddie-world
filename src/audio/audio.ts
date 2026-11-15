@@ -34,7 +34,8 @@ interface Playing {
 let current: Playing | null = null;
 
 function unlock() {
-  if (ctx) return;
+  // 이미 있으면 다시 깨운다: iOS는 탭을 바꾼 뒤 visibilitychange의 resume을 막고 터치 때만 허락한다
+  if (ctx) { if (ctx.state !== 'running') syncRunning(); return; }
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return;
   ctx = new AC();

@@ -1,5 +1,5 @@
 /**
- * Edge Function이 쓰는 서버 로직(src/engine, src/data, src/game/factory.ts, src/online 일부)을
+ * Edge Function이 쓰는 서버 로직(src/engine, src/data, src/game/factory.ts·josa.ts, src/online 일부)을
  * supabase/functions/_shared/src/ 로 복사한다. Supabase 배포는 함수 폴더 밖의 상대 경로를 번들하지 못하기 때문이다.
  * 복사본은 생성물이라 git에 넣지 않는다(.gitignore). 원본은 항상 src/ 이다.
  * 실행: npm run functions:sync   (배포 스크립트가 알아서 먼저 부른다)
@@ -27,7 +27,7 @@ for (const name of ['moves.json', 'species.json']) {
   mkdirSync(`${OUT}/data`, { recursive: true });
   cpSync(`src/data/${name}`, `${OUT}/data/${name}`);
 }
-copyTs('src/game/factory.ts', `${OUT}/game/factory.ts`);
+for (const name of ['factory', 'josa']) copyTs(`src/game/${name}.ts`, `${OUT}/game/${name}.ts`);
 for (const name of ONLINE_FILES) copyTs(`src/online/${name}.ts`, `${OUT}/online/${name}.ts`);
 
 console.log(`서버 로직을 ${OUT}/ 로 복사함`);

@@ -601,3 +601,4 @@ button { transition: transform 0.08s, box-shadow 0.08s; }
 @keyframes gm-lvup { 0% { transform: scale(1); } 40% { transform: scale(1.18); filter: brightness(1.5) drop-shadow(0 0 8px #ffd24a); } 100% { transform: scale(1); } }
 .dex-candy { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .daily-cal li.now, .raid-boss .oddie-art, .gm-spark i, .gm-lvup { animation: none; } }
+.online .team button { display: flex; align-items: center; gap: 8px; text-align: left; }

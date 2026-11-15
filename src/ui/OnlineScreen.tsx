@@ -14,6 +14,7 @@ import {
 import type { Transport } from '../online/transport.ts';
 import { MAX_LEVEL, TEAM_SIZE } from '../online/validate.ts';
 import { eventMessage } from './messages.ts';
+import { OddieArt } from './OddieArt.tsx';
 
 interface Props {
   name: string;
@@ -31,7 +32,7 @@ function flip(event: BattleEvent): BattleEvent {
   return 'side' in event ? ({ ...event, side: event.side === 0 ? 1 : 0 } as BattleEvent) : event;
 }
 
-function toTeamSpec(picked: OwnedOddie[]): TeamSpec {
+export function toTeamSpec(picked: OwnedOddie[]): TeamSpec {
   return picked.map((oddie) => {
     const level = Math.min(oddie.level, MAX_LEVEL);
     const pokemon = createBattlePokemon(speciesById(oddie.speciesId), level, MOVES);
@@ -50,7 +51,6 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
   const [nameInput, setNameInput] = useState(name);
   const [code, setCode] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
-  const [submittedTeam, setSubmittedTeam] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -83,7 +83,6 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
     const created = new OnlineClient(playerId, transport);
     const off = created.subscribe(rerender);
     setClient(created);
-    setSubmittedTeam(false);
     setPicked([]);
     // 새로고침했다면 저장해 둔 방으로 다시 들어간다
     const saved = mode === 'internet' ? savedRoomCode() : null;
@@ -113,13 +112,19 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
   };
 
   const view: RoomView | null = client?.view ?? null;
-  const candidates = owned.filter((oddie) => oddie.level >= 1);
+  // 박스까지 다 보여 주되 강한 순으로
+  const candidates = owned.filter((oddie) => oddie.level >= 1).sort((a, b) => b.level - a.level);
+  // 팀을 냈는지는 서버가 정한다(재접속해도 맞고, 서버가 팀을 거절하면 다시 고를 수 있다)
+  const submittedTeam = view?.teamsReady[view.seat] ?? false;
 
   const joinRoom = () => {
     setNotice(null);
     client?.join(code, nameInput.trim() || name);
     setTimeout(() => {
-      if (!client?.view && !client?.error) setNotice('방을 찾을 수 없어요. 같은 브라우저의 다른 탭에서 만든 방만 들어갈 수 있어요.');
+      if (!client?.view && !client?.error) {
+        setNotice(mode === 'internet' ? '방을 찾을 수 없어요. 코드를 다시 확인해 주세요.'
+          : '방을 찾을 수 없어요. 같은 브라우저의 다른 탭에서 만든 방만 들어갈 수 있어요.');
+      }
       rerender();
     }, 1500);
   };
@@ -190,14 +195,15 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
                   aria-pressed={picked.includes(index)}
                   onClick={() => togglePick(index)}
                 >
-                  {speciesById(oddie.speciesId).name} Lv.{Math.min(oddie.level, MAX_LEVEL)}
+                  <OddieArt speciesId={oddie.speciesId} name={speciesById(oddie.speciesId).name} types={speciesById(oddie.speciesId).types} size={40} />
+                  {oddie.shiny && '✨'}{speciesById(oddie.speciesId).name} Lv.{Math.min(oddie.level, MAX_LEVEL)}
                 </button>
               ))}
             </div>
             <button
               className="wide"
               disabled={picked.length !== TEAM_SIZE}
-              onClick={() => { client?.submitTeam(toTeamSpec(picked.map((i) => candidates[i]))); setSubmittedTeam(true); }}
+              onClick={() => client?.submitTeam(toTeamSpec(picked.map((i) => candidates[i])))}
             >
               이 팀으로 준비
             </button>

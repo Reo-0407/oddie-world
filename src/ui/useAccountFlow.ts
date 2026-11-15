@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentAccount, signOutAccount, type Account } from '../online/accountClient.ts';
 import { deleteCloudSave, fetchCloudSave, uploadCloudSave } from '../online/cloudSave.ts';
-import { decideSync, withMergedDex, type SaveSide } from '../online/saveSync.ts';
+import { decideSync, withinSizeLimit, withMergedDex, type SaveSide } from '../online/saveSync.ts';
 import {
   clearLocalAccountData, clearSave, loadOwner, loadSave, loadSaveAt, newSave, setOwner, writeSave, type SaveData,
 } from '../game/save.ts';
@@ -71,6 +71,12 @@ export function useAccountFlow() {
         pending.current = null;
         return;
       }
+    }
+    if (!withinSizeLimit(next)) {
+      // 다시 해도 안 된다: 재시도하지 말고 알린다(기기 저장은 이미 됐다)
+      uploading.current = false;
+      setCloudNote({ text: '저장이 너무 커서 계정에 못 올렸어요 — 기기에만 저장', key: Date.now() });
+      return;
     }
     const ok = !unverified.current && await uploadCloudSave(current.id, next);
     uploading.current = false;

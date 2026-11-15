@@ -1,6 +1,6 @@
 import { speciesById } from '../data/index.ts';
 import { expToNext, MAX_LEVEL } from './growth.ts';
-import { highestLevel, MAX_TEAM, type OwnedOddie } from './owned.ts';
+import { highestLevel, MAX_BOX, MAX_TEAM, type OwnedOddie } from './owned.ts';
 import { START_LEVEL, type SaveData } from './save.ts';
 
 /** 포켓몬 고식 사탕과 강화: 진화가 없으니 종마다 사탕을 모아 레벨을 올린다 */
@@ -97,7 +97,7 @@ export function withdraw(save: SaveData, boxIndex: number, teamIndex?: number): 
 /** 팀 → 박스(마지막 한 마리는 안 된다) */
 export function deposit(save: SaveData, teamIndex: number): SaveData | null {
   const o = save.team[teamIndex];
-  if (!o || save.team.length <= 1) return null;
+  if (!o || save.team.length <= 1 || save.box.length >= MAX_BOX) return null;
   const team = save.team.filter((_, i) => i !== teamIndex);
   return { ...save, team, box: [...save.box, o], playerLevel: highestLevel(team, START_LEVEL) };
 }

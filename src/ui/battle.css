@@ -151,3 +151,9 @@
 .catch-rope.golden { border-color: #d8a520; background: #ffe680; box-shadow: 0 4px 0 #8a6510, 0 0 18px #ffd24a; }
 @media (max-height: 500px) and (orientation: landscape) { .rt-foe.raid { transform: translate(-50%, -45%) scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .rt-foe.raid::before, .rt-timer.low { animation: none; } }
+/* 좁은 세로 폰: 레이드 보스가 위쪽 교체·회복약 줄 밑으로 숨지 않게 조금 작게, 조금 아래로 */
+@media (orientation: portrait) and (max-width: 480px) {
+  .rt-foe.raid { top: 44%; transform: translate(-50%, -50%) scale(1.2); }
+  .rt.raid .rt-tools { gap: 6px; }
+  .rt.raid .rt-tools button { padding: 0 10px; }
+}

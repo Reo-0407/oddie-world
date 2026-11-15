@@ -8,6 +8,8 @@ type Final = 'none' | 'rieul' | 'other';
 // 숫자 끝소리: 영 일 이 삼 사 오 육 칠 팔 구(10·100…은 십·백·천이라 0도 받침)
 const DIGIT: Final[] = ['other', 'rieul', 'none', 'other', 'none', 'none', 'other', 'rieul', 'rieul', 'none'];
 const VOWELS = 'aeiou';
+/** 철자로는 못 맞추는 끝 단어(묵음 e 등): CORRUPTED ONE(원), LOST FILE(파일) */
+const LAST_WORD: Record<string, Final> = { one: 'other', file: 'rieul' };
 
 function finalOf(word: string): Final {
   const w = word.replace(/[^0-9A-Za-z가-힣]+$/, '');
@@ -16,6 +18,8 @@ function finalOf(word: string): Final {
     const jong = (ch - 0xac00) % 28;
     return jong === 0 ? 'none' : jong === 8 ? 'rieul' : 'other';
   }
+  const last = LAST_WORD[w.slice(w.lastIndexOf(' ') + 1).toLowerCase()];
+  if (last) return last;
   const c = w.slice(-1).toLowerCase();
   const p = w.slice(-2, -1).toLowerCase();
   if (c >= '0' && c <= '9') return DIGIT[Number(c)];

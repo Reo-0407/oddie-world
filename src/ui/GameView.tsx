@@ -774,6 +774,7 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
       {menuOpen && (
         <GameMenu
           data={data} actions={menu} start={menuStart}
+          onDaily={() => { setMenuOpen(false); setMenuStart(undefined); setOverlay('daily'); }}
           onData={(next) => { dataRef.current = next; onData(next); }}
           onClose={() => { sfx('menuClose'); setMenuOpen(false); setMenuStart(undefined); }}
         />

@@ -223,3 +223,21 @@ describe('새 퀘스트: 낚시·강화', () => {
     expect(parseQuests(JSON.parse(JSON.stringify(b.state)))).toEqual(b.state);
   });
 });
+
+describe('박스가 꽉 찼을 때', () => {
+  it('잡은 오디는 사라지지 않고 박사에게 가서 사탕(잡기 + 보내기)이 되고, 박스로 보내기는 막는다', async () => {
+    const { MAX_BOX, MAX_TEAM } = await import('./owned.ts');
+    const { settleCatch } = await import('../battle/outcome.ts');
+    const full = withTeam({
+      team: Array.from({ length: MAX_TEAM }, () => ({ speciesId: 1, level: 5, exp: 0 })),
+      box: Array.from({ length: MAX_BOX }, () => ({ speciesId: 2, level: 5, exp: 0 })),
+    });
+    const r = settleCatch(full, { speciesId: 9, level: 5 }, full.ropes);
+    expect(r.save.box).toHaveLength(MAX_BOX);
+    expect(r.save.candy?.[9]).toBe(catchCandy(1) + 1);
+    expect(r.lines.join(' ')).toContain('박사님께 보냈다');
+    expect(r.save.dex.caught).toContain(9);
+    expect(deposit(full, 1)).toBeNull();
+    expect(parseSave(JSON.stringify(r.save))?.box).toHaveLength(MAX_BOX);
+  });
+});
