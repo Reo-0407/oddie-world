@@ -49,6 +49,9 @@ export function dailyDue(state: DailyState | undefined, today: string): number |
   return gap === 1 ? (state.streak % DAILY_REWARDS.length) + 1 : 1;
 }
 
+/** 하루 이상 걸러서 연속이 끊겼나(7일을 다 채우고 1일째로 돌아간 것은 아니다) */
+export const streakBroken = (state: DailyState | undefined, today: string) => !!state && daysBetween(state.last, today) > 1;
+
 /** 오늘 보상을 받는다. 이미 받았으면 null */
 export function claimDaily(save: SaveData, today: string): { save: SaveData; day: number; reward: DailyReward } | null {
   const day = dailyDue(save.daily, today);

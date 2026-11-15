@@ -23,6 +23,7 @@ import { getMap } from './overworld/maps/index.ts';
 import type { Status } from './engine/types.ts';
 import type { RegionId } from './overworld/regions.ts';
 import './ui/app.css';
+import { josa } from './game/josa.ts';
 
 type Foe = { speciesId: number; level: number; shiny?: boolean; strong?: boolean };
 type Fight =
@@ -163,7 +164,7 @@ export default function App() {
     if (fight.kind === 'raid') {
       if (result !== 'won') {
         save(d);
-        return backToWorld({ speaker: '레이드 안내원', pages: [result === 'fled' ? '레이드를 그만뒀다.' : '레이드 보스를 쓰러뜨리지 못했다…', '이번 주 안이라면 언제든 다시 도전할 수 있어요!'] });
+        return backToWorld({ speaker: '레이드 안내원', pages: [result === 'fled' ? '레이드를 그만뒀다.' : '레이드 보스를 쓰러뜨리지 못했다…', '이번 주 안이라면 언제든 다시 도전하렴!'] });
       }
       const f = fight;
       // 레이드 팀(최대 3)의 생존을 전체 팀 순서로
@@ -174,13 +175,13 @@ export default function App() {
       const combo = nextCombo(s.save.combo, f.foe.speciesId).count;
       return transition('fade', () => setFight({
         stage: 'catch', region: f.region, foe: f.foe, status: foeStatus, isNew, combo, golden: RAID_ROPES,
-        lines: [...s.lines, `황금 로프 ${RAID_ROPES}개를 받았다! 놓쳐도 도망가지 않아요.`],
+        lines: s.lines,
       }));
     }
     if (result === 'fled') { save(d); return backToWorld(fight.kind === 'wild' && fight.pre.length ? { pages: fight.pre } : null); }
     if (result === 'escaped' && fight.kind === 'wild') {
       save(d);
-      return backToWorld({ pages: ['내 오디가 쓰러졌다…', `야생 ${speciesById(fight.foe.speciesId).name}은(는) 도망가 버렸다.`, '오디들은 잠깐 쉬면 다시 힘이 나요. 레벨이 높은 오디(빨간 Lv)는 조심!', ...fight.pre] });
+      return backToWorld({ pages: ['내 오디가 쓰러졌다…', `야생 ${josa(speciesById(fight.foe.speciesId).name, '은/는')} 도망가 버렸다.`, '오디들은 잠깐 쉬면 다시 힘이 나요. 레벨이 높은 오디(빨간 Lv)는 조심!', ...fight.pre] });
     }
     if (result === 'lost') {
       const s = settleLoss(d);
@@ -227,7 +228,7 @@ export default function App() {
     }
     save(ex.save);
     const name = speciesById(fight.foe.speciesId).name;
-    backToWorld({ pages: [...fight.lines, raid ? `${name}은(는) 빛과 함께 사라졌다… 다음 주 보스를 기다려 보자!` : `${name}은(는) 도망갔다… 그래도 경험치는 받았어!`, ...ex.lines] });
+    backToWorld({ pages: [...fight.lines, raid ? `${josa(name, '은/는')} 빛과 함께 사라졌다… 다음 주 보스를 기다려 보자!` : `${josa(name, '은/는')} 도망갔다… 그래도 경험치는 받았어!`, ...ex.lines] });
   };
 
   // 지금 화면에 맞는 배경음악

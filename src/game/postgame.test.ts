@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { advanceQuests, makeQuest, parseQuests, questText } from './quests.ts';
 import { canTransfer, catchCandy, deposit, levelCap, powerUp, powerUpBlock, powerUpCost, transfer, withdraw } from './candy.ts';
-import { claimDaily, dailyDue, DAILY_REWARDS, daysBetween, localDay, parseDaily, setDayOffset, shinyBoost } from './daily.ts';
+import { claimDaily, dailyDue, streakBroken, DAILY_REWARDS, daysBetween, localDay, parseDaily, setDayOffset, shinyBoost } from './daily.ts';
 import { canRematch, isoWeek, raidBoss, raidOpen, rematchTrainer, RAID_HP, RAID_MS, REMATCH_LEVELS } from './postgame.ts';
 import { newSave, parseSave, type SaveData } from './save.ts';
 import { MAX_LEVEL } from './growth.ts';
@@ -84,6 +84,9 @@ describe('매일 보상', () => {
     expect(dailyDue({ last: '2026-11-14', streak: 3 }, '2026-11-15')).toBe(4);
     expect(dailyDue({ last: '2026-11-14', streak: 3 }, '2026-11-16')).toBe(1);
     expect(dailyDue({ last: '2026-11-14', streak: 7 }, '2026-11-15')).toBe(1);
+    expect(streakBroken({ last: '2026-11-14', streak: 7 }, '2026-11-15')).toBe(false); // 7일을 채우고 새 달력: 끊긴 게 아니다
+    expect(streakBroken({ last: '2026-11-14', streak: 3 }, '2026-11-16')).toBe(true);
+    expect(streakBroken(undefined, '2026-11-16')).toBe(false);
   });
   it('7일째는 튼튼한 로프 5개와 그날 반짝이 ×3', () => {
     let s = newSave('t', 0);

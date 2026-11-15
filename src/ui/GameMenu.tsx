@@ -14,6 +14,7 @@ import { MAX_TEAM, type OwnedOddie } from '../game/owned.ts';
 import { questsAfter } from '../battle/outcome.ts';
 import { ROD_FLAG } from '../overworld/fishing.ts';
 import { sfx } from '../audio/audio.ts';
+import { josa } from '../game/josa.ts';
 
 export const BADGE_COLORS = { meadow: '#3a9a4a', desert: '#e0892f', snow: '#4ab0d8', volcano: '#c8402a' } as const;
 
@@ -62,10 +63,11 @@ export function GameMenu({ data, actions, onData, onClose, start }: {
       <>
         <h2>가방</h2>
         <ul className="gm-bag">
-          <li><span>코인</span><b>{data.coins}</b></li>
+          <li><span>코인</span><b>{data.coins.toLocaleString()}</b></li>
           <li><span>로프</span><b>{data.ropes.basic}</b></li>
           <li><span>튼튼한 로프</span><b>{data.ropes.sturdy}</b></li>
           <li><span>회복약</span><b>{data.potions}</b></li>
+          <li><span>오디 사탕 (종마다 · 도감에서 보기)</span><b>{Object.values(data.candy ?? {}).reduce((a, b) => a + b, 0)}</b></li>
           <li><span>{RARE_CANDY_NAME} (어느 종에나)</span><b>{data.rareCandy ?? 0}</b></li>
           {data.flags.includes(ROD_FLAG) && <li><span>낚싯대</span><b>✓</b></li>}
           {data.daily && <li><span>매일 보상 연속</span><b>{data.daily.streak}일</b></li>}
@@ -165,6 +167,9 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
   const [confirm, setConfirm] = useState(false);
   /** 팀이 꽉 찼을 때 박스 오디와 바꿀 팀 오디를 고르는 중 */
   const [swapping, setSwapping] = useState(false);
+  const detailRef = useRef<HTMLDivElement>(null);
+  // 고르면 상세 카드가 보이게(가로 폰에서는 팀 아래로 밀려나 있다)
+  useEffect(() => { if (sel !== null) detailRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [sel, tab]);
   const list = tab === 'team' ? data.team : data.box;
   const o: OwnedOddie | undefined = sel === null ? undefined : list[sel];
   const pick = (w: Where, i: number | null) => { setTab(w); setSel(i); setMsg(''); setConfirm(false); setSwapping(false); };
@@ -188,7 +193,7 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
         onClick={() => {
           if (swapping && w === 'team' && sel !== null) {
             const name = speciesById(data.box[sel].speciesId).name;
-            return apply(withdraw(data, sel, i), `${name}을(를) 팀에 넣고 ${sp.name}은(는) 박스로 보냈어요`);
+            return apply(withdraw(data, sel, i), `${josa(name, '을/를')} 팀에 넣고 ${josa(sp.name, '은/는')} 박스로 보냈어요`);
           }
           pick(w, on ? null : i);
         }}
@@ -210,7 +215,7 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
     const cap = Math.min(MAX_LEVEL, levelCap(data.badges.length));
     const rare = data.rareCandy ?? 0;
     detail = (
-      <div className="gm-detail">
+      <div ref={detailRef} className="gm-detail">
         {spark > 0 && <div key={spark} className="gm-spark" aria-hidden>{Array.from({ length: 8 }, (_, k) => <i key={k} style={{ '--i': k } as React.CSSProperties} />)}</div>}
         <div className="gm-detail-head">
           <span key={`s${spark}`} className={spark ? 'gm-lvup' : ''}><OddieArt speciesId={o.speciesId} name={sp.name} types={sp.types} size={64} /></span>
@@ -231,17 +236,17 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
               const q = questsAfter(up, { kind: 'powerUp' });
               sfx('levelup');
               setSpark((k) => k + 1);
-              apply(q.save, [`${sp.name}이(가) Lv.${o.level + 1}이(가) 되었다!`, ...q.lines].join(' '), sel);
+              apply(q.save, [`강화 성공! ${sp.name} Lv.${o.level + 1}`, ...q.lines].join(' '), sel);
             }}
           >강화 ▲ 사탕 {cost.candy} · 코인 {cost.coins}</button>
           {tab === 'team' && sel > 0 && (
-            <button type="button" onClick={() => apply({ ...data, team: [data.team[sel], ...data.team.filter((_, i) => i !== sel)] }, `${sp.name}이(가) 선두가 되었어요`, 0)}>맨 앞으로</button>
+            <button type="button" onClick={() => apply({ ...data, team: [data.team[sel], ...data.team.filter((_, i) => i !== sel)] }, `${josa(sp.name, '이/가')} 선두가 되었어요`, 0)}>맨 앞으로</button>
           )}
           {tab === 'team' && data.team.length > 1 && (
-            <button type="button" onClick={() => apply(deposit(data, sel), `${sp.name}을(를) 박스로 보냈어요`)}>박스로</button>
+            <button type="button" onClick={() => apply(deposit(data, sel), `${josa(sp.name, '을/를')} 박스로 보냈어요`)}>박스로</button>
           )}
           {tab === 'box' && data.team.length < MAX_TEAM && (
-            <button type="button" onClick={() => apply(withdraw(data, sel), `${sp.name}이(가) 팀에 들어왔어요`)}>팀에 넣기</button>
+            <button type="button" onClick={() => apply(withdraw(data, sel), `${josa(sp.name, '이/가')} 팀에 들어왔어요`)}>팀에 넣기</button>
           )}
           {tab === 'box' && data.team.length >= MAX_TEAM && (
             <button type="button" className={swapping ? 'on' : ''} onClick={() => { setSwapping(!swapping); setMsg(swapping ? '' : '위 팀에서 바꿀 오디를 누르세요'); }}>팀과 바꾸기</button>
@@ -250,8 +255,8 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
             <button
               type="button" className={confirm ? 'gm-danger' : ''}
               onClick={() => {
-                if (!confirm) { setConfirm(true); setMsg(`정말 ${sp.name}을(를) 박사님께 보낼까요? 사탕 1개를 받아요. 한 번 더 누르면 보내요.`); return; }
-                apply(transfer(data, tab, sel), `${sp.name}을(를) 박사님께 보냈어요. ${sp.name} 사탕 +1`);
+                if (!confirm) { setConfirm(true); setMsg(`정말 ${josa(sp.name, '을/를')} 박사님께 보낼까요? 사탕 1개를 받아요. 한 번 더 누르면 보내요.`); return; }
+                apply(transfer(data, tab, sel), `${josa(sp.name, '을/를')} 박사님께 보냈어요. ${sp.name} 사탕 +1`);
               }}
             >{confirm ? '정말 보내기' : '박사에게 보내기'}</button>
           )}

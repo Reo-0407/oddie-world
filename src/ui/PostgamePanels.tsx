@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { speciesById } from '../data/index.ts';
-import { claimDaily, dailyDue, dailyText, DAILY_REWARDS, localDay } from '../game/daily.ts';
+import { claimDaily, dailyDue, dailyText, DAILY_REWARDS, localDay, streakBroken } from '../game/daily.ts';
 import { RAID_HP, RAID_TEAM } from '../game/postgame.ts';
 import type { SaveData } from '../game/save.ts';
 import { jingle } from '../audio/audio.ts';
@@ -25,12 +25,18 @@ export function DailyPanel({ data, onClaim, onClose }: { data: SaveData; onClaim
     <div className="gm" role="dialog" aria-label="매일 보상" onPointerDown={stop}>
       <div className="gm-body">
         <h2>매일 보상</h2>
-        <p className="note">{got ? `${got}일째 보상을 받았어요! 내일 또 와요.` : due === 1 && data.daily ? '연속이 끊겼어요… 1일째부터 다시!' : `연속 ${day}일째 접속!`}</p>
+        <p className="note">
+          {got ? `${got}일째 보상을 받았어요! 내일 또 와요.`
+            : due === null ? '오늘 보상은 이미 받았어요. 내일 또 와요.'
+              : streakBroken(data.daily, today) ? '연속이 끊겼어요… 1일째부터 다시!'
+                : due === 1 && data.daily ? '7일 완주! 새 달력을 1일째부터 시작해요.' : `연속 ${day}일째 접속!`}
+        </p>
         <ol className="daily-cal">
           {DAILY_REWARDS.map((r, i) => {
             const n = i + 1;
-            const done = n < day || (got !== null && n === got);
-            const now = n === day && got === null;
+            // 오늘 칸: 받기 전이면 강조, 받았으면 ✓
+            const now = n === day && got === null && due !== null;
+            const done = n < day || (n === day && !now);
             return (
               <li key={n} className={`${done ? 'done' : ''}${now ? ' now' : ''}${r.shiny ? ' big' : ''}`}>
                 <b>{n}일</b>

@@ -10,6 +10,7 @@ import { REGIONS, type RegionId } from '../overworld/regions.ts';
 import { OddieArt } from './OddieArt.tsx';
 import { jingle, sfx } from '../audio/audio.ts';
 import './battle.css';
+import { josa } from '../game/josa.ts';
 
 interface Props {
   speciesId: number;
@@ -124,9 +125,9 @@ export function CatchScreen({ speciesId, level, region, status, ropes: startRope
       for (let i = 1; i <= out.shakes; i += 1) later(() => { setShake(i); sfx('shake'); }, SHAKE_MS * (i - 1) + 200);
       later(() => {
         setShake(0);
-        if (out.caught) { sfx('ding'); jingle('catch'); return finish(true, left, `잡았다! ${shiny ? '✨' : ''}${species.name}이(가) 동료가 되었다!`); }
-        if (out.fled) { sfx('flee'); return finish(false, left, `${species.name}이(가) 도망쳤다…`); }
-        nextOrEnd(left, `${species.name}이(가) 로프에서 빠져나왔다!`);
+        if (out.caught) { sfx('ding'); jingle('catch'); return finish(true, left, `잡았다! ${shiny ? '✨' : ''}${josa(species.name, '이/가')} 동료가 되었다!`); }
+        if (out.fled) { sfx('flee'); return finish(false, left, `${josa(species.name, '이/가')} 도망쳤다…`); }
+        nextOrEnd(left, `${josa(species.name, '이/가')} 로프에서 빠져나왔다!`);
       }, SHAKE_MS * out.shakes + 400);
     }, FLY_MS);
   };
@@ -203,7 +204,7 @@ export function CatchScreen({ speciesId, level, region, status, ropes: startRope
           {wrapped && <div key={shake} className={`catch-wrapped${shake ? ' shake' : ''}`} />}
         </div>
         {msg && <div className="rt-banner">{msg}</div>}
-        {!msg && phase === 'aim' && <div className="catch-note">이겨서 경험치를 받았어요 — 이제 로프로 잡아 봐!</div>}
+        {!msg && phase === 'aim' && <div className="catch-note">{raid ? `황금 로프 ${golden}개! 놓쳐도 도망가지 않아요` : '이겨서 경험치를 받았어요 — 이제 로프로 잡아 봐!'}</div>}
         {caughtFx && isNew && <div className="catch-new" aria-hidden>새로 등록!</div>}
         {caughtFx && (
           <div className="catch-team" aria-label="팀">

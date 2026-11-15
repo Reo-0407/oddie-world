@@ -2,6 +2,7 @@ import type { Species } from '../data/types.ts';
 import type { BattlePokemon, Move } from '../engine/types.ts';
 import { createBattlePokemon } from '../game/factory.ts';
 import type { TeamMemberSpec, TeamSpec } from './protocol.ts';
+import { josa } from '../game/josa.ts';
 
 export const TEAM_SIZE = 3;
 export const MIN_LEVEL = 1;
@@ -43,7 +44,7 @@ export function validateTeam(
       if (!isInt(moveId) || !moves[moveId]) {
         errors.push(`${label} 없는 기술 ${String(moveId)}`);
       } else if (entry && isInt(level) && !entry.learnset.some((l) => l.moveId === moveId && l.level <= level)) {
-        errors.push(`${label} ${entry.name}은(는) 레벨 ${level}에 ${moves[moveId].name}을(를) 배울 수 없음`);
+        errors.push(`${label} ${josa(entry.name, '은/는')} 레벨 ${level}에 ${josa(moves[moveId].name, '을/를')} 배울 수 없음`);
       }
     }
     if (entry && isInt(level) && Array.isArray(moveIds)) clean.push({ speciesId, level, moveIds: [...moveIds] as number[] });

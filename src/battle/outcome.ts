@@ -11,6 +11,7 @@ import { BADGE_NAMES, STRONG_REWARD, TRAINERS, type Trainer } from '../overworld
 import { MAPS, getMap, type HiddenItem } from '../overworld/maps/index.ts';
 import { itemFlag } from '../overworld/world.ts';
 import { ROD_FLAG } from '../overworld/fishing.ts';
+import { josa } from '../game/josa.ts';
 
 /** 오프라인 전투가 끝난 뒤 저장을 고친다. 돌려주는 lines는 월드 대화 상자에 보여 줄 문구 */
 export interface Settled { save: SaveData; lines: string[] }
@@ -19,7 +20,7 @@ type Foe = { speciesId: number; level: number; shiny?: boolean; strong?: boolean
 type Up = { name: string; from?: number; to: number; newMoves: string[] };
 
 const levelLines = (ups: Up[]) => ups.map((u) =>
-  `${u.name}의 레벨이 ${u.to}(으)로 올랐다!${u.newMoves.length ? ` 새 기술: ${u.newMoves.join(', ')}` : ''}`);
+  `${u.name}의 레벨이 ${josa(String(u.to), '으로/로')} 올랐다!${u.newMoves.length ? ` 새 기술: ${u.newMoves.join(', ')}` : ''}`);
 
 /** 이겼다: 쓰러뜨린 오디마다 경험치. 야생은 코인도, 트레이너는 reward만 받는다 */
 export function settleWin(save: SaveData, alive: boolean[], foes: Foe[], trainer?: { id: string; reward: number }): Settled {
@@ -46,7 +47,7 @@ export function settleWin(save: SaveData, alive: boolean[], foes: Foe[], trainer
   };
   // 야생은 무엇을 쓰러뜨려서 경험치를 받았는지 먼저 말한다(잡지 않아도 경험치는 받는다)
   const head = !trainer && foes.length === 1
-    ? `${speciesById(foes[0].speciesId).name}을(를) 쓰러뜨렸다! 경험치 +${exp} · 코인 +${coins}`
+    ? `${josa(speciesById(foes[0].speciesId).name, '을/를')} 쓰러뜨렸다! 경험치 +${exp} · 코인 +${coins}`
     : `경험치 +${exp}, 코인 +${coins}`;
   return { save: next, lines: [head, ...levelLines(ups)] };
 }
@@ -61,7 +62,7 @@ export function settleCatch(save: SaveData, foe: Foe, ropes: Ropes): Settled & {
     dex: foe.shiny ? markShiny(save.dex, foe.speciesId) : markCaught(save.dex, foe.speciesId),
   };
   const name = speciesById(foe.speciesId).name;
-  const lines = [`${foe.shiny ? '✨ 반짝이 ' : ''}${name}을(를) 잡았다!${isNew ? ' 도감에 새로 등록!' : ''}${r.caught?.toBox ? ' 팀이 꽉 차서 박스로 보냈다.' : ''}`];
+  const lines = [`${foe.shiny ? '✨ 반짝이 ' : ''}${josa(name, '을/를')} 잡았다!${isNew ? ' 도감에 새로 등록!' : ''}${r.caught?.toBox ? ' 팀이 꽉 차서 박스로 보냈다.' : ''}`];
   const candy = catchCandy(combo.count);
   Object.assign(next, { candy: addCandy(next, foe.speciesId, candy).candy });
   lines.push(`${name} 사탕 +${candy}`);
@@ -100,7 +101,7 @@ export function settleTrainer(save: SaveData, alive: boolean[], tr: Trainer): Se
   let next = q.save;
   if (tr.badge && !next.badges.includes(tr.badge)) {
     next = { ...next, badges: [...next.badges, tr.badge] };
-    lines.push(`${BADGE_NAMES[tr.badge]}를 받았다!`);
+    lines.push(`${josa(BADGE_NAMES[tr.badge], '을/를')} 받았다!`);
   }
   const champion = !!tr.champion && !next.flags.includes('champion');
   if (champion) next = { ...next, flags: [...next.flags, 'champion'] };
@@ -122,7 +123,7 @@ export function settleRaidWin(save: SaveData, alive: boolean[], boss: Foe, today
   const s = settleWin(save, alive, [boss]);
   return {
     save: { ...s.save, coins: s.save.coins + RAID_COINS, raid: { week: isoWeek(today) } },
-    lines: [`레이드 보스 ${speciesById(boss.speciesId).name}을(를) 쓰러뜨렸다!`, ...s.lines.slice(1), `레이드 보상 코인 +${RAID_COINS}`],
+    lines: [`레이드 보스 ${s.lines[0]}`, ...s.lines.slice(1), `레이드 보상 코인 +${RAID_COINS}`],
   };
 }
 

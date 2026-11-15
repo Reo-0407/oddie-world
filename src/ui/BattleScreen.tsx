@@ -11,6 +11,7 @@ import { OddieArt, typeColor } from './OddieArt.tsx';
 import { TYPE_NAMES } from './DexOverlay.tsx';
 import { jingle, sfx } from '../audio/audio.ts';
 import './battle.css';
+import { josa } from '../game/josa.ts';
 
 interface Props {
   kind: 'wild' | 'trainer';
@@ -66,9 +67,9 @@ export function BattleScreen({ kind, region, team, foes, trainerName, ai, shiny 
   useEffect(() => {
     const name = state.foe[0].mon.name;
     if (shiny) sfx('shiny');
-    const wildText = shiny ? `✨ 반짝이는 야생 ${name}이(가) 나타났다!` : strong ? `강한 야생 ${name}이(가) 나타났다!` : `야생 ${name}이(가) 나타났다!`;
+    const wildText = shiny ? `✨ 반짝이는 야생 ${josa(name, '이/가')} 나타났다!` : strong ? `강한 야생 ${josa(name, '이/가')} 나타났다!` : `야생 ${josa(name, '이/가')} 나타났다!`;
     if (raid) sfx('shiny');
-    const text = raid ? `레이드 보스 ${name}이(가) 나타났다! 3분 안에 쓰러뜨려!` : kind === 'wild' ? wildText : `${trainerName ?? '트레이너'}이(가) 승부를 걸어왔다!`;
+    const text = raid ? `레이드 보스 ${josa(name, '이/가')} 나타났다! 3분 안에 쓰러뜨려!` : kind === 'wild' ? wildText : `${josa(trainerName ?? '트레이너', '이/가')} 승부를 걸어왔다!`;
     showBanner(text, shiny || raid ? 1600 : 1200, () => { paused.current = false; });
     // 처음 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,9 +115,9 @@ export function BattleScreen({ kind, region, team, foes, trainerName, ai, shiny 
           } else if (e.t === 'heal') {
             add.push({ id: popId += 1, side: e.side, text: `+${e.amount}`, cls: 'heal' });
           } else if (e.t === 'item') {
-            showBanner(`상대가 ${e.name}을(를) 썼다!`, 1100);
+            showBanner(`상대가 ${josa(e.name, '을/를')} 썼다!`, 1100);
           } else if (e.t === 'send') {
-            showBanner(e.side === 'foe' ? `상대는 ${e.name}을(를) 내보냈다!` : `가랏, ${e.name}!`, 1100);
+            showBanner(e.side === 'foe' ? `상대는 ${josa(e.name, '을/를')} 내보냈다!` : `가랏, ${e.name}!`, 1100);
           } else if (e.t === 'end') {
             ended = true;
             const r = e.result;

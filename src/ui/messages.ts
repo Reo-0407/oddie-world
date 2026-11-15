@@ -1,13 +1,10 @@
 import type { BattleEvent, SideIndex, Status } from '../engine/types.ts';
+import { josa } from '../game/josa.ts';
 
 const STATUS_NAMES: Record<Status, string> = { poison: '독', burn: '화상', paralysis: '마비', sleep: '수면' };
 const STAT_NAMES = { atk: '공격', def: '방어', spa: '특공', spd: '특방', spe: '속도' };
 
-function eunNeun(name: string): string {
-  const last = name.charCodeAt(name.length - 1) - 0xac00;
-  const hasFinal = last >= 0 && last % 28 !== 0;
-  return `${name}${hasFinal ? '은' : '는'}`;
-}
+const eunNeun = (name: string) => josa(name, '은/는');
 
 function label(side: SideIndex, name: string): string {
   return side === 0 ? name : `상대 ${name}`;

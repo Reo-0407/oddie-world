@@ -327,10 +327,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (k >= 1) {
         // 물결: 입질이면 크고 빠르게
         const ph = (s.time / (fish.bite ? 250 : 900)) % 1;
-        ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - ph)})`;
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = 0.6 * (1 - ph);
         ctx.beginPath();
         ctx.ellipse(bx, by + 3, 4 + ph * (fish.bite ? 12 : 7), 2 + ph * (fish.bite ? 5 : 3), 0, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(bx - 2, by - 3, 5, 3);

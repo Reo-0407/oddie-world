@@ -28,6 +28,7 @@ import { TRAINERS } from '../overworld/encounters.ts';
 import { biteDelay, CAST_MS, fishSpot, HOOK_MS, reel, ROD_FLAG } from '../overworld/fishing.ts';
 import { DailyPanel, RaidPanel } from './PostgamePanels.tsx';
 import { OddieArt } from './OddieArt.tsx';
+import { josa } from '../game/josa.ts';
 
 /** fished: 낚시로 걸었다(퀘스트) */
 export interface EncounterInfo { speciesId: number; level: number; region: RegionId; shiny?: boolean; strong?: boolean; fished?: boolean }
@@ -78,7 +79,7 @@ interface WildRt {
   mon: WildMon; anim: Anim | null; wait: number; seen: boolean; bubble: number; appear: number; leaving: number;
   shiny: boolean; strong: boolean; sparkle: number;
 }
-const HAPPY = ['은(는) 기분이 좋아 보인다!', '은(는) 신나서 깡충 뛰었다!', '이(가) 너에게 꼭 붙어 왔다.', '은(는) 다음 모험이 기대되나 보다!'];
+const HAPPY = [['은/는', '기분이 좋아 보인다!'], ['은/는', '신나서 깡충 뛰었다!'], ['이/가', '너에게 꼭 붙어 왔다.'], ['은/는', '다음 모험이 기대되나 보다!']] as const;
 const WILD_STEP_MS = 260;
 /** 달리기: B(X)·Shift를 누른 채 걷거나 십자키를 길게 누르면 1.6배 빠르다 */
 const RUN_SPEED = 1.6;
@@ -162,6 +163,8 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
       fish: null as null | { x: number; y: number; t: number; biteAt: number; bit: boolean },
       /** 매일 보상 창을 이미 띄웠나 */
       dailyShown: false,
+      /** 그릴 때 넘기는 찌(매 프레임 새로 만들지 않는다) */
+      fishView: { x: 0, y: 0, cast: 0, bite: false },
     };
     /** 지금 시각·선두·연속 잡기로 야생 오디를 굴린다 */
     const roll = () => {
@@ -317,12 +320,12 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
       if (n.trainer) {
         if (beaten && canRematch(dataRef.current, n.id, localDay())) {
           return openDialog({
-            speaker: n.name, pages: [...n.trainer.after, '챔피언이 됐다고? 그럼 진짜 실력으로 한 판 더! (하루 한 번, 레벨 +12)'], choices: ['다시 승부!', '다음에'],
+            speaker: n.name, pages: ['챔피언이 됐다고? 그럼 진짜 실력으로 한 판 더! (하루 한 번, 레벨 +12)'], choices: ['다시 승부!', '다음에'],
             after: finish((c) => { if (c === 0) { rt.triggered.add(n.id); fightTrainer(REMATCH_PREFIX + n.id); } }),
           });
         }
         if (beaten && TRAINERS[n.id]?.badge && dataRef.current.flags.includes('champion')) {
-          return openDialog({ speaker: n.name, pages: [...n.trainer.after, '오늘은 이미 붙었지? 내일 또 오렴!'] });
+          return openDialog({ speaker: n.name, pages: ['오늘은 이미 붙었지? 내일 또 오렴!'] });
         }
         if (beaten) return openDialog({ speaker: n.name, pages: n.trainer.after });
         return openDialog({ speaker: n.name, pages: n.trainer.before, after: finish(() => { rt.triggered.add(n.id); fightTrainer(n.id); }) });
@@ -373,7 +376,7 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
         const boss = raidBoss(week);
         const name = speciesById(boss.speciesId).name;
         if (!d.flags.includes('champion')) return openDialog({ speaker: n.name, pages: lines });
-        if (!raidOpen(d, week)) return openDialog({ speaker: n.name, pages: [`이번 주 보스 ${name}은(는) 이미 이겼구나! 대단해.`, '보스는 매주 월요일에 바뀐단다.'] });
+        if (!raidOpen(d, week)) return openDialog({ speaker: n.name, pages: [`이번 주 보스 ${josa(name, '은/는')} 이미 이겼구나! 대단해.`, '보스는 매주 월요일에 바뀐단다.'] });
         return openDialog({
           speaker: n.name, pages: [`이번 주 레이드 보스는 전설의 ${name}(Lv.${boss.level})!`, '체력이 다섯 배야. 오디 세 마리까지 데려가 3분 안에 쓰러뜨려 봐.'],
           choices: ['도전!', '다음에'],
@@ -432,7 +435,8 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
         rt.follower.dir = OPPOSITE[player.facing];
         renderer.emit('heart', f.x * TILE, f.y * TILE);
         sfx('blip');
-        return openDialog({ pages: [`${speciesById(lead.speciesId).name}${HAPPY[Math.floor(Math.random() * HAPPY.length)]}`] });
+        const [j, line] = HAPPY[Math.floor(Math.random() * HAPPY.length)];
+        return openDialog({ pages: [`${josa(speciesById(lead.speciesId).name, j)} ${line}`] });
       }
       if (pickItem(f.x, f.y)) return;
       const t = interactTarget(map, npcs, player);
@@ -636,10 +640,11 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
         }
       }
       const fish = rt.fish;
+      if (fish) { const v = rt.fishView; v.x = fish.x; v.y = fish.y; v.cast = fish.t / CAST_MS; v.bite = fish.bit; }
       renderer.draw({
         map, time: rt.time, fade: Math.min(1, fadeA), flash: flashA,
         player: { ...pp, look, dir: player.facing, frame: moving, bubble: !!fish?.bit },
-        fishing: fish ? { x: fish.x, y: fish.y, cast: fish.t / CAST_MS, bite: fish.bit } : null,
+        fishing: fish ? rt.fishView : null,
         npcs: npcs.map(actor), mons, follower,
         items: hiddenItems(map, dataRef.current.flags), tint: rt.tint,
       });
@@ -794,7 +799,7 @@ export function GameView({ data, onData, onEncounter, onTrainer, onRaid, message
             dataRef.current = next;
             onData(next);
             setOverlay(null);
-            api.current?.say([`${speciesById(id).name}을(를) 받았다!`, `로프 ${LAB_ROPES}개도 받았다!`,
+            api.current?.say([`${josa(speciesById(id).name, '을/를')} 받았다!`, `로프 ${LAB_ROPES}개도 받았다!`,
               '풀숲에서 야생 오디를 만나면 싸워서 이긴 다음 로프를 휙 던져 잡아 보렴.', '그럼, 멋진 모험을 떠나렴!'], '박사님');
           }} />
         </div>

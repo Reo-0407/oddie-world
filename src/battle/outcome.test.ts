@@ -31,8 +31,8 @@ describe('전투 정산', () => {
   });
   it('야생 승리 문구: 무엇을 쓰러뜨렸고 경험치를 얼마 받았는지가 먼저, 레벨 업은 그다음', () => {
     const r = settleWin({ ...base(), team: [{ speciesId: 1, level: 5, exp: 0 }] }, [true], [{ speciesId: 2, level: 30 }]);
-    expect(r.lines[0]).toMatch(/^.+을\(를\) 쓰러뜨렸다! 경험치 \+\d+/);
-    expect(r.lines[1]).toMatch(/레벨이 \d+\(으\)로 올랐다/);
+    expect(r.lines[0]).toMatch(/^Mooli를 쓰러뜨렸다! 경험치 \+\d+/);
+    expect(r.lines[1]).toMatch(/레벨이 \d+(으로|로) 올랐다/);
   });
   it('경험치는 이길 때 한 번만: 잡기는 기존 오디의 경험치를 바꾸지 않고, 진 쪽은 경험치가 없다', () => {
     const won = settleWin(base(), [true], [{ speciesId: 2, level: 5 }]);
