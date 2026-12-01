@@ -1,6 +1,6 @@
 import type { Action, BattleEvent, Status, TypeName } from '../engine/types.ts';
 
-/** 순수 타입만 있다. 서버(Deno)와 브라우저가 같이 쓴다 */
+/** 순수 타입만 있다. 방장(방 로직)과 손님이 같이 쓴다 */
 
 export interface TeamMemberSpec {
   speciesId: number;
@@ -29,7 +29,9 @@ export type ClientMessage =
 
 export type ErrorReason =
   | 'no-room' | 'full' | 'started' | 'bad-phase' | 'not-seated' | 'invalid-team'
-  | 'not-your-turn' | 'already-submitted' | 'illegal-action' | 'stale-turn' | 'bad-message' | 'rate-limited';
+  | 'not-your-turn' | 'already-submitted' | 'illegal-action' | 'stale-turn' | 'bad-message' | 'rate-limited'
+  /** 통로(PeerJS) 문제. detail에 보여 줄 한국어 문구가 있다 */
+  | 'network';
 
 export type ServerMessage =
   | { t: 'state'; view: RoomView }

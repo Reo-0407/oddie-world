@@ -23,7 +23,9 @@ export class OnlineClient {
       this.view = message.view;
       this.error = null;
     } else {
-      this.error = message.detail ? `${message.reason}: ${message.detail}` : message.reason;
+      // 통로 문제와 방 없음은 사람이 읽을 문구만 보여 준다
+      this.error = message.detail && (message.reason === 'network' || message.reason === 'no-room') ? message.detail
+        : message.detail ? `${message.reason}: ${message.detail}` : message.reason;
     }
     for (const listener of [...this.listeners]) listener();
   }

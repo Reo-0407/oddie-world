@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { newSave, parseSave } from '../game/save.ts';
-import { decideSync, withMergedDex } from '../online/saveSync.ts';
 import { dexMilestoneReward, cleanDex, dexFromOwned, dexProgress, dexStatus, emptyDex, markCaught, markSeen, mergeDex } from './dex.ts';
 
 describe('도감 기록', () => {
@@ -49,16 +48,6 @@ describe('저장 v4와 도감', () => {
   it('v3 저장은 팀과 박스의 오디로 도감을 채운다(만난 기록은 없어도 잡은 것은 만난 것)', () => {
     const v3 = { ...newSave('가', 0), version: 3, team: [{ speciesId: 4, level: 10, exp: 0 }], box: [{ speciesId: 8, level: 5, exp: 0 }], dex: undefined };
     expect(parseSave(JSON.stringify(v3))?.dex).toEqual({ seen: [4, 8], caught: [4, 8] });
-  });
-  it('클라우드 병합: 도감만 다르면 묻지 않고, 고른 쪽에 도감을 합친다', () => {
-    const base = newSave('가', 0);
-    const a = { ...base, dex: { seen: [1], caught: [1] } };
-    const b = { ...base, dex: { seen: [2, 3], caught: [3] } };
-    expect(decideSync({ data: a, at: 1 }, { data: b, at: 2 })).toEqual({ action: 'none' });
-    const other = { ...base, coins: 5 };
-    expect(decideSync({ data: a, at: 1 }, { data: other, at: 2 }).action).toBe('ask');
-    expect(withMergedDex(a, b).dex).toEqual({ seen: [1, 2, 3], caught: [1, 3] });
-    expect(withMergedDex(a, b).coins).toBe(a.coins);
   });
 });
 

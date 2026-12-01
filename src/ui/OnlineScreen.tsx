@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { MOVES, SPECIES, speciesById } from '../data/index.ts';
 import type { BattleEvent } from '../engine/types.ts';
 import { createBattlePokemon } from '../game/factory.ts';
@@ -7,10 +7,8 @@ import { OnlineClient } from '../online/client.ts';
 import { createLocalBus } from '../online/localServer.ts';
 import type { RoomView, TeamSpec } from '../online/protocol.ts';
 import { GameServer } from '../online/server.ts';
-import { SUPABASE_CONFIGURED } from '../online/supabaseConfig.ts';
-import {
-  createSupabaseConnection, fetchMyRating, fetchRanking, savedRoomCode, type RankingRow,
-} from '../online/supabaseTransport.ts';
+import { createPeerConnection, savedGuest } from '../online/peerTransport.ts';
+import { loadRecord, recordMatch, saveRecord, totals } from '../online/localRecord.ts';
 import type { Transport } from '../online/transport.ts';
 import { MAX_LEVEL, TEAM_SIZE } from '../online/validate.ts';
 import { eventMessage } from './messages.ts';
@@ -18,8 +16,6 @@ import { OddieArt } from './OddieArt.tsx';
 
 interface Props {
   name: string;
-  /** 로그인한 계정의 아이디를 이름으로 쓴다(바꿀 수 없다) */
-  lockName?: boolean;
   /** 내 팀과 박스: 여기서 3마리를 고른다 */
   owned: OwnedOddie[];
   onClose: () => void;
@@ -42,11 +38,15 @@ export function toTeamSpec(picked: OwnedOddie[]): TeamSpec {
 
 type Mode = 'internet' | 'local';
 
+const makeServer = (roomCode?: string) => new GameServer({
+  species: SPECIES, moves: MOVES, rng: Math.random, now: () => Date.now(), replyUnknownRoom: false, roomCode,
+});
+
 /**
- * 친구 대전. 기본은 인터넷(Supabase 서버). 설정이 없거나 연결에 실패하면 같은 브라우저의 다른 탭끼리 하는
- * 로컬 모드로 바꿀 수 있다. 어느 쪽이든 화면은 OnlineClient만 본다.
+ * 친구 대전. 기본은 인터넷(PeerJS: 방을 만든 브라우저가 서버). 연결이 안 되면 같은 브라우저의 다른 탭끼리 하는
+ * 로컬 모드로 바꿀 수 있다. 어느 쪽이든 화면은 OnlineClient만 본다. 전적은 이 기기에만 남는다.
  */
-export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) {
+export function OnlineScreen({ name, owned, onClose }: Props) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [nameInput, setNameInput] = useState(name);
   const [code, setCode] = useState('');
@@ -55,28 +55,23 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
   const [now, setNow] = useState(() => Date.now());
 
   const [client, setClient] = useState<OnlineClient | null>(null);
-  const [mode, setMode] = useState<Mode>(SUPABASE_CONFIGURED ? 'internet' : 'local');
-  const [ranking, setRanking] = useState<RankingRow[] | null>(null);
-  const [myRating, setMyRating] = useState<RankingRow | null>(null);
-  const [showRanking, setShowRanking] = useState(false);
+  const [mode, setMode] = useState<Mode>('internet');
+  const [record, setRecord] = useState(loadRecord);
+  const recorded = useRef<string | null>(null);
 
   // StrictMode에서 효과가 두 번 돌아도 안전하도록 통로와 클라이언트는 효과 안에서 만들고 거기서 정리한다
   useEffect(() => {
     let transport: Transport;
     let disposeTransport: () => void;
-    let playerId = 'me'; // 인터넷 모드에서는 서버가 로그인 정보로 덮어쓴다
+    // 새로고침한 손님이면 같은 id로 저장해 둔 방에 다시 들어간다
+    const saved = mode === 'internet' ? savedGuest() : null;
+    const playerId = saved?.playerId ?? crypto.randomUUID(); // 통로와 클라이언트가 같은 id를 써야 메시지가 맞게 전달된다
     if (mode === 'internet') {
-      const connection = createSupabaseConnection();
+      const connection = createPeerConnection(playerId, makeServer);
       transport = connection.transport;
       disposeTransport = connection.dispose;
     } else {
-      playerId = crypto.randomUUID(); // 통로와 클라이언트가 같은 id를 써야 메시지가 맞게 전달된다
-      const bus = createLocalBus(
-        playerId,
-        () => new GameServer({
-          species: SPECIES, moves: MOVES, rng: Math.random, now: () => Date.now(), replyUnknownRoom: false,
-        }),
-      );
+      const bus = createLocalBus(playerId, () => makeServer());
       transport = bus.transport;
       disposeTransport = bus.dispose;
     }
@@ -84,9 +79,7 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
     const off = created.subscribe(rerender);
     setClient(created);
     setPicked([]);
-    // 새로고침했다면 저장해 둔 방으로 다시 들어간다
-    const saved = mode === 'internet' ? savedRoomCode() : null;
-    if (saved) created.reconnect(saved);
+    if (saved) created.reconnect(saved.code);
     const clock = setInterval(() => setNow(Date.now()), 500);
     return () => {
       off();
@@ -97,37 +90,53 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
     };
   }, [mode]);
 
-  // 대전이 끝나면 내 점수를 가져온다 (서버가 기록한 뒤라 잠깐 기다린다)
-  const finished = client?.view?.phase === 'finished';
-  useEffect(() => {
-    if (mode !== 'internet' || !finished) return;
-    const timer = setTimeout(() => { fetchMyRating().then(setMyRating).catch(() => setMyRating(null)); }, 800);
-    return () => clearTimeout(timer);
-  }, [mode, finished]);
-
-  const openRanking = () => {
-    setShowRanking(true);
-    setRanking(null);
-    fetchRanking(20).then(setRanking).catch(() => setRanking([]));
-  };
-
+  // 전투까지 간 판이 끝나면 이 기기의 전적에 한 번 더한다(방장·손님이 각자 자기 기기에)
   const view: RoomView | null = client?.view ?? null;
+  useEffect(() => {
+    if (!view || view.phase !== 'finished' || view.you.team.length === 0 || recorded.current === view.code) return;
+    recorded.current = view.code;
+    const foeName = view.names[view.seat === 0 ? 1 : 0] ?? '';
+    const next = recordMatch(loadRecord(), foeName, view.winner === null ? 0.5 : view.winner === view.seat ? 1 : 0);
+    saveRecord(next);
+    setRecord(next);
+  }, [view]);
+  // 방이 생기면 "연결하는 중" 안내를 지운다
+  const roomCode = view?.code;
+  useEffect(() => { if (roomCode) setNotice(null); }, [roomCode]);
+
   // 박스까지 다 보여 주되 강한 순으로
   const candidates = owned.filter((oddie) => oddie.level >= 1).sort((a, b) => b.level - a.level);
   // 팀을 냈는지는 서버가 정한다(재접속해도 맞고, 서버가 팀을 거절하면 다시 고를 수 있다)
   const submittedTeam = view?.teamsReady[view.seat] ?? false;
 
+  const createRoom = () => {
+    if (client) client.error = null;
+    if (mode === 'internet') setNotice('방을 만드는 중…');
+    client?.create(nameInput.trim() || name);
+  };
   const joinRoom = () => {
+    if (client) client.error = null;
+    if (mode === 'internet') {
+      setNotice('연결하는 중…');
+      client?.join(code, nameInput.trim() || name);
+      return;
+    }
     setNotice(null);
     client?.join(code, nameInput.trim() || name);
     setTimeout(() => {
-      if (!client?.view && !client?.error) {
-        setNotice(mode === 'internet' ? '방을 찾을 수 없어요. 코드를 다시 확인해 주세요.'
-          : '방을 찾을 수 없어요. 같은 브라우저의 다른 탭에서 만든 방만 들어갈 수 있어요.');
-      }
+      if (!client?.view && !client?.error) setNotice('방을 찾을 수 없어요. 같은 브라우저의 다른 탭에서 만든 방만 들어갈 수 있어요.');
       rerender();
     }, 1500);
   };
+  const sum = totals(record);
+  const games = (r: { wins: number; losses: number; draws: number }) => r.wins + r.losses + r.draws;
+  const foes = Object.entries(record.opponents).sort((a, b) => games(b[1]) - games(a[1])).slice(0, 10);
+  const recordBox = (
+    <div className="ranking" aria-label="이 기기의 전적">
+      <p className="online-note">이 기기의 전적 · 점수 {record.rating} · {sum.wins}승 {sum.losses}패{sum.draws ? ` ${sum.draws}무` : ''}</p>
+      {foes.length > 0 && <ol>{foes.map(([foe, r]) => <li key={foe}>{foe} · {r.wins}승 {r.losses}패{r.draws ? ` ${r.draws}무` : ''}</li>)}</ol>}
+    </div>
+  );
 
   const togglePick = (index: number) => {
     setPicked((current) => current.includes(index)
@@ -139,37 +148,26 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
   if (!view) {
     body = (
       <>
-        {SUPABASE_CONFIGURED && (
-          <div className="menu-row" role="group" aria-label="연결 방식">
-            <button className={mode === 'internet' ? 'selected' : ''} aria-pressed={mode === 'internet'} onClick={() => setMode('internet')}>인터넷</button>
-            <button className={mode === 'local' ? 'selected' : ''} aria-pressed={mode === 'local'} onClick={() => setMode('local')}>같은 브라우저 탭</button>
-          </div>
-        )}
+        <div className="menu-row" role="group" aria-label="연결 방식">
+          <button className={mode === 'internet' ? 'selected' : ''} aria-pressed={mode === 'internet'} onClick={() => { setNotice(null); setMode('internet'); }}>인터넷</button>
+          <button className={mode === 'local' ? 'selected' : ''} aria-pressed={mode === 'local'} onClick={() => { setNotice(null); setMode('local'); }}>같은 브라우저 탭</button>
+        </div>
         <label className="name-field">
           이름
-          <input value={nameInput} maxLength={12} readOnly={lockName} onChange={(event) => setNameInput(event.target.value)} />
+          <input value={nameInput} maxLength={12} onChange={(event) => setNameInput(event.target.value)} />
         </label>
-        <button className="wide" onClick={() => client?.create(nameInput.trim() || name)}>방 만들기</button>
+        <button className="wide" onClick={createRoom}>방 만들기</button>
         <label className="name-field">
           방 코드로 참가
           <input value={code} maxLength={6} placeholder="6자리 코드" onChange={(event) => setCode(event.target.value.toUpperCase())} />
         </label>
         <button className="wide" disabled={code.trim().length !== 6} onClick={joinRoom}>참가</button>
         {mode === 'internet' ? (
-          <>
-            <p className="online-note">인터넷으로 어디서든 친구와 대전해요. 방을 만들고 코드를 알려 주세요.</p>
-            <button className="wide" onClick={openRanking}>랭킹 보기</button>
-            {showRanking && (
-              <div className="ranking" aria-live="polite">
-                {ranking === null ? <p className="online-note">불러오는 중…</p> : ranking.length === 0
-                  ? <p className="online-note">아직 기록이 없어요.</p>
-                  : <ol>{ranking.map((row, index) => <li key={index}>{row.name} · {row.rating}점 ({row.games}판)</li>)}</ol>}
-              </div>
-            )}
-          </>
+          <p className="online-note">인터넷으로 어디서든 친구와 대전해요. 방을 만들고 코드를 알려 주세요. 방을 만든 사람이 창을 닫으면 대전이 끝나요.</p>
         ) : (
           <p className="online-note">같은 브라우저의 다른 탭끼리만 대전할 수 있어요. 한 탭에서 방을 만들고, 다른 탭에서 코드를 입력하세요.</p>
         )}
+        {recordBox}
       </>
     );
   } else if (view.phase === 'waiting') {
@@ -236,9 +234,7 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
             ? (view.winner === null ? '무승부' : view.winner === view.seat ? '이겼다!' : '졌다…') + ` (${view.endReason ? END_TEXT[view.endReason] : ''})`
             : lines.length > 0 ? lines.join(' ') : '대전 시작!'}
         </div>
-        {view.phase === 'finished' && mode === 'internet' && myRating && (
-          <p className="online-note">내 점수 {myRating.rating}점 ({myRating.games}판)</p>
-        )}
+        {view.phase === 'finished' && recordBox}
         {view.phase === 'battle' && (
           <>
             {seconds !== null && <p className="online-note">남은 시간 {seconds}초{view.connected[view.seat === 0 ? 1 : 0] ? '' : ' · 상대 연결 끊김'}</p>}
@@ -273,10 +269,10 @@ export function OnlineScreen({ name, lockName = false, owned, onClose }: Props) 
     <main className="screen online">
       <h1>친구 대전</h1>
       {body}
-      {mode === 'internet' && client?.error?.includes('network') && (
+      {mode === 'internet' && !view && client?.error?.startsWith('연결이 안 돼요') && (
         <button className="wide" onClick={() => setMode('local')}>인터넷 연결이 안 돼요: 같은 브라우저 탭 모드로 바꾸기</button>
       )}
-      {(client?.error || notice) && <p className="online-error" role="alert">{notice ?? client?.error}</p>}
+      {(client?.error || notice) && <p className="online-error" role="alert">{client?.error ?? notice}</p>}
       <button className="wide" onClick={onClose}>{view?.phase === 'finished' ? '나가기' : '돌아가기'}</button>
     </main>
   );

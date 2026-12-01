@@ -16,20 +16,18 @@ import { ROD_FLAG } from '../overworld/fishing.ts';
 import { sfx } from '../audio/audio.ts';
 import { josa } from '../game/josa.ts';
 import { dailyDue, localDay } from '../game/daily.ts';
+import { decodeSaveCode, encodeSaveCode } from '../game/saveCode.ts';
 
 export const BADGE_COLORS = { meadow: '#3a9a4a', desert: '#e0892f', snow: '#4ab0d8', volcano: '#c8402a' } as const;
 
 export interface MenuActions {
-  /** 로그인한 아이디. 게스트면 null */
-  accountName: string | null;
   onOnline(): void;
-  onLogout(): void;
-  /** 게스트가 로그인/가입 화면을 연다 */
-  onLogin(): void;
+  /** 저장 코드로 받은 저장으로 바꾼다(지금 저장을 덮어쓴다) */
+  onLoadSave(next: SaveData): void;
   onRestart(): void;
 }
 
-type Panel = 'main' | 'dex' | 'team' | 'bag' | 'quest' | 'badges' | 'account' | 'restart';
+type Panel = 'main' | 'dex' | 'team' | 'bag' | 'quest' | 'badges' | 'savecode' | 'restart';
 
 const ITEMS: { id: Exclude<Panel, 'main'> | 'online'; label: string; icon: string; color: string }[] = [
   { id: 'dex', label: '도감', icon: '▤', color: '#e0523f' },
@@ -38,7 +36,7 @@ const ITEMS: { id: Exclude<Panel, 'main'> | 'online'; label: string; icon: strin
   { id: 'quest', label: '퀘스트', icon: '!', color: '#2fa89a' },
   { id: 'badges', label: '배지', icon: '★', color: '#d8a520' },
   { id: 'online', label: '친구 대전', icon: '⚔', color: '#8a5ac8' },
-  { id: 'account', label: '계정', icon: '☺', color: '#3a9a4a' },
+  { id: 'savecode', label: '저장 코드', icon: '⇄', color: '#3a9a4a' },
   { id: 'restart', label: '처음부터', icon: '↺', color: '#6b6f78' },
 ];
 
@@ -115,20 +113,8 @@ export function GameMenu({ data, actions, onData, onClose, start, onDaily }: {
         {back}
       </>
     );
-  } else if (panel === 'account') {
-    body = (
-      <>
-        <h2>계정</h2>
-        {actions.accountName
-          ? <p className="note">아이디: <b>{actions.accountName}</b> · 저장은 계정에 올라가요</p>
-          : <p className="note">게스트 · 저장이 이 기기에만 있어요</p>}
-        {actions.accountName
-          ? <button type="button" className="wide" onClick={actions.onLogout}>로그아웃</button>
-          : <button type="button" className="wide" onClick={actions.onLogin}>로그인 / 가입</button>}
-        <p className="gm-credit">「Catch an Oddie」의 캐릭터로 만든 학교 활동 게임입니다.</p>
-        {back}
-      </>
-    );
+  } else if (panel === 'savecode') {
+    body = <SaveCodePanel data={data} onLoad={(next) => { onClose(); actions.onLoadSave(next); }} back={back} />;
   } else if (panel === 'restart') {
     body = (
       <>
@@ -286,6 +272,57 @@ function TeamPanel({ data, onData, back }: { data: SaveData; onData(next: SaveDa
       {detail}
       {msg && <p className="gm-msg" role="status">{msg}</p>}
       {!o && <p className="note">오디를 누르면 강화·순서 바꾸기·박사에게 보내기를 할 수 있어요. 사탕은 잡거나(3개) 같은 종을 박사에게 보내면(1개) 받아요.</p>}
+      {back}
+    </>
+  );
+}
+
+/** 저장 코드: 복사해서 다른 기기에 붙여 넣는다(서버 없이 저장 옮기기) */
+function SaveCodePanel({ data, onLoad, back }: { data: SaveData; onLoad(next: SaveData): void; back: React.ReactNode }) {
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [paste, setPaste] = useState('');
+  const [found, setFound] = useState<SaveData | null>(null);
+
+  const copy = async () => {
+    const text = await encodeSaveCode(data);
+    setCode(text);
+    try {
+      await navigator.clipboard.writeText(text);
+      setNote('복사했어요! 다른 기기의 「저장 코드 붙여넣기」에 넣어 주세요.');
+    } catch {
+      setNote('자동 복사가 안 돼요. 아래 글자를 길게 눌러 모두 복사해 주세요.');
+    }
+  };
+  const check = async () => {
+    setFound(null);
+    const result = await decodeSaveCode(paste);
+    if (result.ok) { setFound(result.save); setNote(null); } else setNote(result.message);
+  };
+
+  return (
+    <>
+      <h2>저장 코드</h2>
+      <p className="note">저장은 이 기기(브라우저)에만 있어요. 다른 기기로 옮기거나 따로 보관하려면 저장 코드를 복사해 두세요.</p>
+      <button type="button" className="wide" onClick={() => { void copy(); }}>저장 코드 복사</button>
+      {code && <textarea className="save-code" readOnly value={code} aria-label="내 저장 코드" onFocus={(e) => e.currentTarget.select()} />}
+      <label className="name-field">
+        저장 코드 붙여넣기
+        <textarea className="save-code" value={paste} placeholder="ODW1.로 시작하는 코드" onChange={(e) => { setPaste(e.target.value); setFound(null); }} />
+      </label>
+      {!found && <button type="button" className="wide" disabled={paste.trim() === ''} onClick={() => { void check(); }}>코드 확인</button>}
+      {found && (
+        <div className="save-found" role="group" aria-label="불러올 저장">
+          <p className="note">
+            <b>{found.name}</b> · 팀 {found.team.length}마리(박스 {found.box.length}) · 배지 {found.badges.length}개 · 코인 {found.coins.toLocaleString()}
+          </p>
+          <p className="note"><b>지금 저장({data.name} · 오디 {data.team.length + data.box.length}마리)은 사라지고 되돌릴 수 없어요.</b></p>
+          <button type="button" className="wide gm-danger" onClick={() => onLoad(found)}>이 저장으로 바꾸기</button>
+          <button type="button" className="wide" onClick={() => setFound(null)}>취소</button>
+        </div>
+      )}
+      {note && <p className="note" role="status">{note}</p>}
+      <p className="gm-credit">「Catch an Oddie」의 캐릭터로 만든 학교 활동 게임입니다.</p>
       {back}
     </>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPECIES } from '../data/index.ts';
 import { createRng } from '../engine/rng.ts';
-import { MAX_SAVE_BYTES, saveBytes } from '../online/saveSync.ts';
+import { decodeSaveCode, encodeSaveCode } from './saveCode.ts';
 import { MAX_LEVEL } from './growth.ts';
 import { MAX_BOX, MAX_TEAM } from './owned.ts';
 import { newSave, parseSave, SAVE_VERSION, type SaveData } from './save.ts';
@@ -69,7 +69,7 @@ describe('parseSave 퍼징', () => {
     const odd = parseSave(JSON.stringify({ ...rich, team: [{ speciesId: 900, level: 5, exp: 0 }, { speciesId: 1, level: 80, exp: 9 }] }));
     expect(odd?.team).toEqual([{ speciesId: 1, level: 50, exp: 0 }]);
   });
-  it('가장 큰 저장(박스 꽉 참, 모든 목록 상한)도 계정 저장 한도 안이다', () => {
+  it('가장 큰 저장(박스 꽉 참, 모든 목록 상한)도 저장 코드가 300KB 안이고 그대로 돌아온다', async () => {
     const long = (n: number) => Array.from({ length: n }, (_, i) => `${'f'.repeat(58)}${String(i).padStart(4, '0')}`);
     const all = SPECIES.map((s) => s.id);
     const biggest: SaveData = {
@@ -82,6 +82,10 @@ describe('parseSave 퍼징', () => {
     };
     const parsed = parseSave(JSON.stringify({ ...biggest, box: [...biggest.box, ...biggest.box] }))!;
     expect(parsed.box.length).toBe(MAX_BOX);
-    expect(saveBytes(parsed)).toBeLessThan(MAX_SAVE_BYTES);
+    for (const compress of [true, false]) {
+      const code = await encodeSaveCode(parsed, { compress });
+      expect(code.length).toBeLessThan(300 * 1024);
+      expect(await decodeSaveCode(code)).toEqual({ ok: true, save: parsed });
+    }
   });
 });

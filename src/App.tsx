@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { AuthScreen, ConflictDialog, LookPicker } from './ui/AuthScreen.tsx';
+import { LookPicker } from './ui/LookPicker.tsx';
 import { Credits } from './ui/Credits.tsx';
 import { OnlineScreen } from './ui/OnlineScreen.tsx';
-import { useAccountFlow } from './ui/useAccountFlow.ts';
 import { GameView, type EncounterInfo } from './ui/GameView.tsx';
 import { BattleScreen } from './ui/BattleScreen.tsx';
 import { CatchScreen } from './ui/CatchScreen.tsx';
@@ -10,7 +9,7 @@ import { TitleBackdrop, TitleScreen } from './ui/TitleScreen.tsx';
 import { playMusic, sfx } from './audio/audio.ts';
 import type { TrackId } from './audio/tracks.ts';
 import { markSeen } from './game/dex.ts';
-import { newSave, START_LEVEL, type SaveData } from './game/save.ts';
+import { cleanupLegacyKeys, clearSave, loadSave, newSave, START_LEVEL, writeSave, type SaveData } from './game/save.ts';
 import { questsAfter, settleCatch, settleLoss, settleRaidWin, settleRematch, settleTrainer, settleWin } from './battle/outcome.ts';
 import { localDay, setDayOffset } from './game/daily.ts';
 import { RAID_ROPES, REMATCH_PREFIX, rematchTrainer } from './game/postgame.ts';
@@ -42,8 +41,10 @@ const WIPE_IN = { wild: 560, trainer: 620, fade: 320 } as const;
 const WIPE_OUT = 420;
 
 export default function App() {
-  const flow = useAccountFlow();
-  const { data, account, update } = flow;
+  // 이 기기의 저장 하나로 돈다(옛 로그인 표식은 지우고, 저장은 누구 것이었든 그대로 이어 간다)
+  const [data, setData] = useState<SaveData | null>(() => { cleanupLegacyKeys(); return loadSave(); });
+  const update = (next: SaveData) => { setData(next); writeSave(next); };
+  const [newName, setNewName] = useState('');
   const [online, setOnline] = useState(false);
   const [fight, setFight] = useState<Fight | null>(null);
   const [message, setMessage] = useState<Message>(null);
@@ -233,12 +234,12 @@ export default function App() {
 
   // 지금 화면에 맞는 배경음악
   let music: TrackId = 'title';
-  if (!titled || !data || online || flow.phase !== 'ready') music = 'title';
+  if (!titled || !data || online) music = 'title';
   else if (fight?.stage === 'fight') music = fight.kind === 'wild' ? 'wild' : fight.kind === 'raid' || fight.trainer.champion || fight.rematch ? 'champion' : 'trainer';
   else music = getMap(data.map)?.region ?? 'meadow';
   useEffect(() => { playMusic(music); }, [music]);
 
-  /** 타이틀·로그인 화면은 흘러가는 초원 위에 */
+  /** 타이틀·처음 시작 화면은 흘러가는 초원 위에 */
   const scene = (body: React.ReactNode) => <div className="title-scene"><TitleBackdrop />{body}</div>;
 
   let screen;
@@ -246,38 +247,24 @@ export default function App() {
     screen = <TitleScreen onStart={() => setTitled(true)} />;
   } else if (credits) {
     screen = <Credits onClose={() => setCredits(false)} />;
-  } else if (flow.phase === 'booting') {
-    screen = scene(<main className="screen auth"><p className="online-note">불러오는 중…</p></main>);
-  } else if (flow.phase === 'auth' || (!data && !account)) {
-    screen = scene(
-      <AuthScreen
-        onLogin={(who) => { void flow.login(who); }}
-        onSignedUp={(who, look) => { void flow.signup(who, look); }}
-        onCancel={flow.authCancelable ? flow.cancelAuth : undefined}
-      />,
-    );
   } else if (!data) {
-    // 계정은 있는데 저장이 없다(처음부터 / 다른 기기에서 지움): 캐릭터만 다시 고른다
+    // 처음: 이름과 캐릭터만 고르면 시작(첫 오디는 연구소에서 받는다). 다른 기기의 저장은 메뉴 → 저장 코드로
     screen = scene(
       <main className="screen auth">
-        <h1>캐릭터를 골라 줘!</h1>
-        <LookPicker value={pickLook} onChange={setPickLook} />
-        <button className="wide" onClick={() => update(newSave(account!.username, pickLook))}>시작하기</button>
+        <h1>오디 월드</h1>
+        <form onSubmit={(e) => { e.preventDefault(); if (newName.trim()) update(newSave(newName.trim().slice(0, 12), pickLook)); }}>
+          <label className="name-field">
+            이름
+            <input value={newName} maxLength={12} placeholder="12자까지" autoComplete="nickname" onChange={(e) => setNewName(e.target.value)} />
+          </label>
+          <p className="note">캐릭터를 골라 줘!</p>
+          <LookPicker value={pickLook} onChange={setPickLook} />
+          <button className="wide" type="submit" disabled={newName.trim() === ''}>시작하기</button>
+        </form>
       </main>,
     );
-  } else if (flow.conflict) {
-    // 어느 저장을 쓸지 고르는 동안 월드는 그리지 않는다(고른 뒤 새로 그린다)
-    screen = scene(<main className="screen auth" />);
   } else if (online) {
-    // 로그인했다면 대전 이름도 계정 아이디로 맞춘다(랭킹의 이름과 어긋나지 않게)
-    screen = (
-      <OnlineScreen
-        name={account?.username ?? data.name}
-        lockName={account !== null}
-        owned={[...data.team, ...data.box]}
-        onClose={() => setOnline(false)}
-      />
-    );
+    screen = <OnlineScreen name={data.name} owned={[...data.team, ...data.box]} onClose={() => setOnline(false)} />;
   } else if (fight?.stage === 'fight' && fight.kind === 'raid') {
     screen = (
       <BattleScreen
@@ -318,13 +305,16 @@ export default function App() {
         onRaid={onRaid}
         message={message}
         menu={{
-          accountName: account?.username ?? null,
           onOnline: () => { setMessage(null); setOnline(true); },
-          onLogout: () => { void flow.logout(); },
-          onLogin: flow.openAuth,
+          onLoadSave: (next) => {
+            // 저장 코드로 바꿨다: 월드를 새로 그린다(옛 위치가 섞이지 않게)
+            update(next);
+            setMessage(null);
+            setWorldKey((k) => k + 1);
+          },
           onRestart: () => {
             const keep = { name: data.name, look: data.characterIndex };
-            flow.restart();
+            clearSave();
             update(newSave(keep.name, keep.look));
             // 월드를 새로 그린다: 옛 위치·NPC 상태가 새 저장에 섞이지 않게
             setMessage(null);
@@ -344,22 +334,6 @@ export default function App() {
           {wipe.kind === 'trainer' && <b />}
         </div>
       )}
-      {flow.cloudNote && <CloudToast key={flow.cloudNote.key} text={flow.cloudNote.text} />}
-      {flow.conflict && (
-        <ConflictDialog
-          local={flow.conflict.local}
-          cloud={flow.conflict.cloud}
-          newer={flow.conflict.newer}
-          onChoose={(choice) => { flow.resolveConflict(choice); setWorldKey((k) => k + 1); }}
-        />
-      )}
     </>
   );
-}
-
-/** 클라우드 저장 결과를 잠깐 보여 주고 사라진다 */
-function CloudToast({ text }: { text: string }) {
-  const [on, setOn] = useState(true);
-  useEffect(() => { const id = window.setTimeout(() => setOn(false), 1800); return () => window.clearTimeout(id); }, []);
-  return on ? <div className="cloud-toast" role="status">{text}</div> : null;
 }

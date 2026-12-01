@@ -4,7 +4,7 @@ import type { Transport } from './transport.ts';
 
 /*
  * 같은 브라우저의 두 탭이 대전하는 임시 서버. 방을 만든 탭이 방 로직(GameServer)을 메모리에서 돌리고,
- * 다른 탭은 BroadcastChannel로 메시지를 보낸다. 나중에 Supabase 어댑터가 같은 Transport 인터페이스로 대신한다.
+ * 다른 탭은 BroadcastChannel로 메시지를 보낸다. 인터넷(PeerJS) 통로도 같은 Transport 인터페이스다.
  * (브라우저 전용이라 setInterval을 써도 된다. 방 로직 쪽은 순수하다.)
  */
 

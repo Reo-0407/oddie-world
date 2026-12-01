@@ -19,11 +19,13 @@ export interface ServerOptions extends GameData {
   replyUnknownRoom?: boolean;
   /** 요청이 올 때마다 그 사람의 마지막 본 시각을 기록한다(인터넷 서버용, 끊김 감지에 쓴다) */
   trackPresence?: boolean;
+  /** 방 코드를 밖에서 정한다(PeerJS: 방장의 peer id가 코드에서 나온다) */
+  roomCode?: string;
 }
 
 /**
  * 메모리에서 방들을 돌리는 서버. 메시지를 받으면 "누구에게 무엇을 보낼지" 목록을 돌려줄 뿐
- * 네트워크를 모른다. 그대로 Deno Edge Function에 올릴 수 있다.
+ * 네트워크를 모른다. 방장 브라우저(PeerJS)와 같은 탭 모드가 그대로 돌린다.
  */
 export class GameServer {
   readonly rooms = new Map<string, Room>();
@@ -41,7 +43,7 @@ export class GameServer {
 
     if (message.t === 'create') {
       const name = String(message.name ?? '').slice(0, 12) || '이름없음';
-      let code = generateRoomCode(this.options.rng);
+      let code = this.options.roomCode ?? generateRoomCode(this.options.rng);
       for (let i = 0; i < 20 && this.rooms.has(code); i += 1) code = generateRoomCode(this.options.rng);
       const seed = Math.floor(this.options.rng() * 4294967296);
       const room = createRoom(code, playerId, name, seed);

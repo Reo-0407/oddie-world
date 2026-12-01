@@ -1,8 +1,8 @@
 import type { ClientMessage, ServerMessage } from './protocol.ts';
 
 /**
- * 클라이언트가 서버와 이야기하는 통로. 지금은 같은 브라우저의 BroadcastChannel(localServer.ts)이고,
- * 나중에 Supabase Realtime 어댑터로 바꿔 끼운다. 방 로직은 이 인터페이스를 모른다.
+ * 클라이언트가 서버와 이야기하는 통로: 인터넷은 PeerJS(peerTransport.ts, 방장 브라우저가 서버),
+ * 같은 브라우저 탭끼리는 BroadcastChannel(localServer.ts). 방 로직은 이 인터페이스를 모른다.
  */
 export interface Transport {
   send(message: ClientMessage): void;

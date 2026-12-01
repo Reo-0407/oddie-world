@@ -3,5 +3,3 @@ dist
 art/
 .env.local
 .env*.local
-supabase/.temp/
-supabase/functions/_shared/
