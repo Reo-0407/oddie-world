@@ -582,3 +582,25 @@ button { transition: transform 0.08s, box-shadow 0.08s; }
 .dex-candy { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .daily-cal li.now, .raid-boss .oddie-art, .gm-spark i, .gm-lvup { animation: none; } }
 .online .team button { display: flex; align-items: center; gap: 8px; text-align: left; }
+
+/* 친구 대전 무대 */
+.pvp-arena { position: relative; height: 330px; overflow: hidden; border: 3px solid var(--line); border-radius: 16px; background: linear-gradient(#9fd4f5 0 52%, #8fcb6a 52% 100%); }
+.pvp-side { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pvp-foe { top: 8px; right: 12px; }
+.pvp-me { bottom: 8px; left: 12px; flex-direction: column-reverse; }
+.pvp-plate { width: 160px; padding: 4px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fffffff0; }
+.pvp-plate .hp-bar { margin-top: 2px; }
+.pvp-mon { position: relative; }
+.pvp-mon .oddie-art-img { border: 0; background: none; }
+.pvp-me .oddie-art-img { transform: scaleX(-1); }
+.pvp-mon.lunge { animation: pvp-lunge-me 0.4s ease; }
+.pvp-foe .pvp-mon.lunge { animation-name: pvp-lunge-foe; }
+.pvp-mon.hurt img { animation: pvp-hurt 0.5s 0.25s steps(2) 2; }
+.pvp-mon.down { animation: pvp-down 0.6s 0.4s forwards; }
+.pvp-dmg { position: absolute; top: 10%; left: 50%; translate: -50% 0; color: #fff; font-size: 1.8rem; font-weight: 800; text-shadow: 0 0 4px #000, 0 2px 0 #c03028; opacity: 0; animation: pvp-dmg 1.1s forwards; pointer-events: none; }
+@keyframes pvp-lunge-me { 50% { transform: translate(40px, -30px); } }
+@keyframes pvp-lunge-foe { 50% { transform: translate(-40px, 30px); } }
+@keyframes pvp-hurt { 50% { opacity: 0.15; } }
+@keyframes pvp-down { to { transform: translateY(40px); opacity: 0; } }
+@keyframes pvp-dmg { 15% { opacity: 1; } 75% { opacity: 1; } to { opacity: 0; transform: translateY(-40px); } }
+@media (prefers-reduced-motion: reduce) { .pvp-mon, .pvp-mon img { animation: none !important; } }

@@ -5,14 +5,14 @@ import { createBattlePokemon } from '../game/factory.ts';
 import type { OwnedOddie } from '../game/owned.ts';
 import { OnlineClient } from '../online/client.ts';
 import { createLocalBus } from '../online/localServer.ts';
-import type { RoomView, TeamSpec } from '../online/protocol.ts';
+import type { PublicMon, RoomView, TeamSpec } from '../online/protocol.ts';
 import { GameServer } from '../online/server.ts';
 import { createPeerConnection, savedGuest } from '../online/peerTransport.ts';
 import { loadRecord, recordMatch, saveRecord, totals } from '../online/localRecord.ts';
 import type { Transport } from '../online/transport.ts';
 import { MAX_LEVEL, TEAM_SIZE } from '../online/validate.ts';
 import { eventMessage } from './messages.ts';
-import { OddieArt } from './OddieArt.tsx';
+import { OddieArt, typeColor } from './OddieArt.tsx';
 
 interface Props {
   name: string;
@@ -34,6 +34,29 @@ export function toTeamSpec(picked: OwnedOddie[]): TeamSpec {
     const pokemon = createBattlePokemon(speciesById(oddie.speciesId), level, MOVES);
     return { speciesId: oddie.speciesId, level, moveIds: pokemon.moves.map((move) => move.id) };
   });
+}
+
+/** 대전 무대의 한쪽. turn이 바뀔 때마다 다시 마운트돼서 맞는 연출이 한 번씩 돈다 */
+function Fighter({ side, mon, hpPct, events, turn }: {
+  side: 0 | 1; mon: PublicMon; hpPct: number; events: BattleEvent[]; turn: number;
+}) {
+  const hits = events.flatMap((e) => (
+    (e.t === 'damage' || e.t === 'confusionHit' || e.t === 'delayedHit' || e.t === 'recoil' || e.t === 'statusDamage') && e.side === side ? [e.amount] : []
+  ));
+  const attacked = events.some((e) => e.t === 'move' && e.side === side);
+  return (
+    <div className={`pvp-side pvp-${side === 0 ? 'me' : 'foe'}`}>
+      <div className="pvp-plate">
+        <strong>{mon.name} <small>Lv.{mon.level}</small></strong>
+        <div className="hp-bar"><div className={`hp-fill ${hpPct < 25 ? 'low' : ''}`} style={{ width: `${hpPct}%` }} /></div>
+      </div>
+      <div key={turn} className={`pvp-mon${attacked ? ' lunge' : ''}${hits.length ? ' hurt' : ''}${mon.fainted ? ' down' : ''}`} style={{ filter: `drop-shadow(0 0 8px ${typeColor(mon.types[0])})` }}>
+        <OddieArt speciesId={mon.speciesId} name={mon.name} types={mon.types} size={side === 0 ? 120 : 140} />
+        {/* 상대 쪽 피해량은 서버가 퍼센트로 보낸다 */}
+        {hits.map((amount, i) => <span key={i} className="pvp-dmg" style={{ animationDelay: `${0.2 + i * 0.25}s` }}>-{amount}{side === 1 ? '%' : ''}</span>)}
+      </div>
+    </div>
+  );
 }
 
 type Mode = 'internet' | 'local';
@@ -214,21 +237,16 @@ export function OnlineScreen({ name, owned, onClose }: Props) {
     const me = view.you.team[view.you.active];
     const foe = view.foe.team[view.foe.active];
     const seconds = view.deadline ? Math.max(0, Math.ceil((view.deadline - now) / 1000)) : null;
-    const lines = view.lastEvents
-      .map((event) => eventMessage(view.seat === 0 ? event : flip(event)))
-      .filter((text): text is string => text !== null);
+    const events = view.lastEvents.map((event) => (view.seat === 0 ? event : flip(event)));
+    const lines = events.map(eventMessage).filter((text): text is string => text !== null);
     body = (
       <>
-        <div className="online-plate">
-          <strong>{foe ? `${foe.name} Lv.${foe.level}` : '상대'}</strong>
-          {foe && <div className="hp-bar"><div className={`hp-fill ${foe.hpPct < 25 ? 'low' : ''}`} style={{ width: `${foe.hpPct}%` }} /></div>}
-          <small>{view.names[view.seat === 0 ? 1 : 0]} · 오디 {view.foe.team.filter((mon) => mon?.fainted).length}/{TEAM_SIZE} 쓰러짐</small>
+        <p className="online-note">{view.names[view.seat === 0 ? 1 : 0]} · 상대 오디 {view.foe.team.filter((mon) => mon?.fainted).length}/{TEAM_SIZE} 쓰러짐</p>
+        <div className="pvp-arena">
+          {foe && <Fighter side={1} mon={foe} hpPct={foe.hpPct} events={events} turn={view.turn} />}
+          {me && <Fighter side={0} mon={me} hpPct={(me.hp / me.maxHp) * 100} events={events} turn={view.turn} />}
         </div>
-        <div className="online-plate">
-          <strong>{me?.name} Lv.{me?.level}</strong>
-          {me && <div className="hp-bar"><div className={`hp-fill ${(me.hp / me.maxHp) < 0.25 ? 'low' : ''}`} style={{ width: `${(me.hp / me.maxHp) * 100}%` }} /></div>}
-          <small>{me?.hp} / {me?.maxHp}</small>
-        </div>
+        <p className="online-note">{me?.name} {me?.hp} / {me?.maxHp}</p>
         <div className="message" aria-live="polite">
           {view.phase === 'finished'
             ? (view.winner === null ? '무승부' : view.winner === view.seat ? '이겼다!' : '졌다…') + ` (${view.endReason ? END_TEXT[view.endReason] : ''})`
@@ -244,7 +262,7 @@ export function OnlineScreen({ name, owned, onClose }: Props) {
                 {!view.you.mustSwitch && !me.fainted && (
                   <div className="moves">
                     {me.moves.map((move, moveIndex) => (
-                      <button key={move.id} className="move" onClick={() => client?.act({ kind: 'move', moveIndex })}>
+                      <button key={move.id} className="move" style={{ borderColor: typeColor(move.type), background: `${typeColor(move.type)}55` }} onClick={() => client?.act({ kind: 'move', moveIndex })}>
                         {move.name}<small>{move.power > 0 ? `위력 ${move.power}` : '변화'}</small>
                       </button>
                     ))}
